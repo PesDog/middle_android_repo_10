@@ -3,57 +3,52 @@ package ru.yandex.buggyweatherapp.viewmodel
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import ru.yandex.buggyweatherapp.WeatherApplication
 import ru.yandex.buggyweatherapp.model.Location
 import ru.yandex.buggyweatherapp.model.WeatherData
 import ru.yandex.buggyweatherapp.repository.LocationRepository
 import ru.yandex.buggyweatherapp.repository.WeatherRepository
 import ru.yandex.buggyweatherapp.utils.ImageLoader
 import java.util.Timer
-import java.util.TimerTask
 
 class WeatherViewModel : ViewModel() {
-    
-    
-    private lateinit var activityContext: Context
-    
-    
+
     private val weatherRepository = WeatherRepository()
-    private val locationRepository by lazy { 
-        LocationRepository(activityContext)
-    }
+    private lateinit var locationRepository: LocationRepository
     
     
     val weatherData = MutableLiveData<WeatherData>()
     val currentLocation = MutableLiveData<Location>()
     val isLoading = MutableLiveData<Boolean>()
     val error = MutableLiveData<String>()
-    val cityName = MutableLiveData<String>()
+    val cityName = MutableLiveData<String>("")
     
     
     private val coroutineScope = CoroutineScope(Dispatchers.Main + Job())
     
-    
-    private var refreshTimer: Timer? = null
-    
-    
     fun initialize(context: Context) {
-        this.activityContext = context
+        // Создаем репозиторий с ApplicationContext, чтобы избежать утечек
+        locationRepository = LocationRepository(context.applicationContext)
         fetchCurrentLocationWeather()
-        
-        
         startAutoRefresh()
     }
     
     
     fun fetchCurrentLocationWeather() {
+        // Проверяем, инициализирован ли репозиторий
+        if (!::locationRepository.isInitialized) {
+            error.value = "Location service not initialized"
+            return
+        }
+
         isLoading.value = true
         error.value = null
         
@@ -130,14 +125,18 @@ class WeatherViewModel : ViewModel() {
     
     
     private fun startAutoRefresh() {
-        refreshTimer = Timer()
-        refreshTimer?.scheduleAtFixedRate(object : TimerTask() {
-            override fun run() {
+        /**
+         * Исправил краш, т.к. таймер работал в фоновом потоке, а обновлять необходимо в главном потоке
+         * Лучше бы WorkManager завести
+         */
+        coroutineScope.launch {
+            while (isActive) {
+                delay(60000)
                 currentLocation.value?.let { location ->
                     getWeatherForLocation(location)
                 }
             }
-        }, 60000, 60000)
+        }
     }
     
     
@@ -152,6 +151,11 @@ class WeatherViewModel : ViewModel() {
     
     override fun onCleared() {
         super.onCleared()
-        
+        // Отменяем корутины
+        coroutineScope.cancel()
+        // Останавливаем отслеживание местоположения
+        if (::locationRepository.isInitialized) {
+            locationRepository.stopLocationUpdates()
+        }
     }
 }

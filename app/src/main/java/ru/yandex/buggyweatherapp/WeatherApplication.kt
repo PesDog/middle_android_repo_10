@@ -1,26 +1,25 @@
 package ru.yandex.buggyweatherapp
 
 import android.app.Application
-import android.content.Context
 import ru.yandex.buggyweatherapp.utils.ImageLoader
 import ru.yandex.buggyweatherapp.utils.LocationTracker
 
 class WeatherApplication : Application() {
-    
-    
-    companion object {
-        lateinit var appContext: Context
-            private set
-    }
+
+    // Убраем статическое хранение Context, которое вызывает утечки памяти
     
     override fun onCreate() {
         super.onCreate()
-        
-        
-        appContext = this
-        
-        
-        ImageLoader.initialize(this)
-        LocationTracker.getInstance(this)
+
+        // Инициализация ImageLoader с ApplicationContext
+        ImageLoader.initialize(applicationContext)
+        // Инициализация LocationTracker
+        LocationTracker.getInstance(applicationContext)
+    }
+
+    // Чистим кэш при нехватке памяти
+    override fun onLowMemory() {
+        super.onLowMemory()
+        ImageLoader.clearCache()
     }
 }

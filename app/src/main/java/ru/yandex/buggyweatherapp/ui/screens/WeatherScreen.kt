@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import ru.yandex.buggyweatherapp.model.WeatherData
@@ -42,20 +40,12 @@ import ru.yandex.buggyweatherapp.viewmodel.WeatherViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WeatherScreen(viewModel: WeatherViewModel, modifier: Modifier = Modifier) {
-    
-    val context = LocalContext.current
-    
-    
-    DisposableEffect(Unit) {
-        
-        viewModel.initialize(context)
-        
-        onDispose {
-            
-        }
-    }
-    
+fun WeatherScreen(
+    viewModel: WeatherViewModel,
+    modifier: Modifier = Modifier
+) {
+
+    // Убрал инициализацию ViewModel в MainActivity
     
     val weatherData by viewModel.weatherData.observeAsState()
     val isLoading by viewModel.isLoading.observeAsState(false)
@@ -93,7 +83,13 @@ fun WeatherScreen(viewModel: WeatherViewModel, modifier: Modifier = Modifier) {
         
         
         if (isLoading && weatherData == null) {
-            Text("Loading weather data...")
+            // Показываем состояние загрузки
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Loading weather data...")
+            }
         }
         
         
@@ -106,12 +102,28 @@ fun WeatherScreen(viewModel: WeatherViewModel, modifier: Modifier = Modifier) {
         }
         
         weatherData?.let { weather ->
+
+            // Добавли защиту от null для cityName
+            val displayCityName = cityName?.takeIf { it.isNotEmpty() }
+                ?: weather.cityName
+                ?: "Unknown City"
+
             WeatherCard(
                 weather = weather,
-                cityName = cityName,
+                cityName = displayCityName,
                 onFavoriteClick = { viewModel.toggleFavorite() },
                 onRefreshClick = { viewModel.fetchCurrentLocationWeather() }
             )
+        } ?: run {
+            // Если нет данных и не загружается
+            if (!isLoading && error == null) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("No weather data available")
+                }
+            }
         }
     }
 }
@@ -139,7 +151,7 @@ fun WeatherCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = cityName.ifEmpty { weather.cityName },
+                    text = cityName.ifEmpty { weather.cityName ?: "Unknown City" },
                     style = MaterialTheme.typography.headlineMedium
                 )
                 

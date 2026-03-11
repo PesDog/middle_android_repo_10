@@ -1,15 +1,12 @@
 package ru.yandex.buggyweatherapp.repository
 
-import android.util.Log
 import com.google.gson.JsonObject
-import org.json.JSONObject
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
 import ru.yandex.buggyweatherapp.api.RetrofitInstance
 import ru.yandex.buggyweatherapp.model.Location
 import ru.yandex.buggyweatherapp.model.WeatherData
-import java.util.Date
 
 class WeatherRepository {
     
@@ -21,28 +18,28 @@ class WeatherRepository {
     
     
     fun getWeatherData(location: Location, callback: (WeatherData?, Exception?) -> Unit) {
-        
-        val call = weatherApi.getCurrentWeather(location.latitude, location.longitude)
-        
-        
-        try {
-            
-            val response = call.execute()
-            
-            if (response.isSuccessful) {
-                val weatherData = parseWeatherData(response.body()!!, location)
-                cachedWeatherData = weatherData
-                callback(weatherData, null)
-            } else {
-                
-                callback(null, Exception("API Error: ${response.code()}"))
-            }
-        } catch (e: Exception) {
-            
-            Log.e("WeatherRepository", "Error fetching weather", e)
-            callback(null, e)
+        // Использую enqueue для асинхронного выполнения запросов
+        weatherApi.getCurrentWeather(location.latitude, location.longitude).enqueue(object : Callback<JsonObject> {
+                override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                    if (response.isSuccessful && response.body() != null) {
+                            try {
+                                val json = response.body()!!
+                                val weatherData = parseWeatherData(json, location)
+                                cachedWeatherData = weatherData
+                                callback(weatherData, null)
+                            } catch (e: Exception) {
+                                callback(null, Exception("Error parsing weather data: ${e.message}"))
+                            }
+                        } else {
+                            callback(null, Exception("Empty response body"))
+                        }
+                }
+
+                override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                    callback(null, Exception(t))
+                }
+            })
         }
-    }
     
     fun getWeatherByCity(cityName: String, callback: (WeatherData?, Exception?) -> Unit) {
         weatherApi.getWeatherByCity(cityName).enqueue(object : Callback<JsonObject> {
@@ -70,44 +67,47 @@ class WeatherRepository {
     
     
     private fun parseWeatherData(json: JsonObject, location: Location): WeatherData {
-        
-        val main = json.getAsJsonObject("main")
-        val wind = json.getAsJsonObject("wind")
-        val sys = json.getAsJsonObject("sys")
-        val weather = json.getAsJsonArray("weather").get(0).asJsonObject
-        val clouds = json.getAsJsonObject("clouds")
-        
+        // Добавил безопасное извлечение данных
+        val main = json.getAsJsonObject("main") ?: throw IllegalArgumentException("Missing 'main' field")
+        val wind = json.getAsJsonObject("wind") ?: JsonObject()
+        val sys = json.getAsJsonObject("sys") ?: JsonObject()
+        val weatherArray = json.getAsJsonArray("weather")
+        val weather = if (weatherArray != null && weatherArray.size() > 0) {
+            weatherArray.get(0).asJsonObject
+        } else {
+            JsonObject()
+        }
+        val clouds = json.getAsJsonObject("clouds") ?: JsonObject()
+
         return WeatherData(
-            cityName = json.get("name").asString,
-            country = sys.get("country").asString,
-            temperature = main.get("temp").asDouble,
-            feelsLike = main.get("feels_like").asDouble,
-            minTemp = main.get("temp_min").asDouble,
-            maxTemp = main.get("temp_max").asDouble,
-            humidity = main.get("humidity").asInt,
-            pressure = main.get("pressure").asInt,
-            windSpeed = wind.get("speed").asDouble,
-            windDirection = if (wind.has("deg")) wind.get("deg").asInt else 0,
-            description = weather.get("description").asString,
-            icon = weather.get("icon").asString,
-            cloudiness = clouds.get("all").asInt,
-            sunriseTime = sys.get("sunrise").asLong,
-            sunsetTime = sys.get("sunset").asLong,
-            timezone = json.get("timezone").asInt,
-            timestamp = json.get("dt").asLong,
+            cityName = json.get("name")?.asString ?: location.name ?: "Unknown",
+            country = sys.get("country")?.asString ?: "",
+            temperature = main.get("temp")?.asDouble ?: 0.0,
+            feelsLike = main.get("feels_like")?.asDouble ?: 0.0,
+            minTemp = main.get("temp_min")?.asDouble ?: 0.0,
+            maxTemp = main.get("temp_max")?.asDouble ?: 0.0,
+            humidity = main.get("humidity")?.asInt ?: 0,
+            pressure = main.get("pressure")?.asInt ?: 0,
+            windSpeed = wind.get("speed")?.asDouble ?: 0.0,
+            windDirection = wind.get("deg")?.asInt ?: 0,
+            description = weather.get("description")?.asString ?: "",
+            icon = weather.get("icon")?.asString ?: "",
+            cloudiness = clouds.get("all")?.asInt ?: 0,
+            sunriseTime = sys.get("sunrise")?.asLong ?: 0L,
+            sunsetTime = sys.get("sunset")?.asLong ?: 0L,
+            timezone = json.get("timezone")?.asInt ?: 0,
+            timestamp = json.get("dt")?.asLong ?: 0L,
             rawApiData = json.toString(),
-            rain = if (json.has("rain") && json.getAsJsonObject("rain").has("1h")) 
-                    json.getAsJsonObject("rain").get("1h").asDouble else null,
-            snow = if (json.has("snow") && json.getAsJsonObject("snow").has("1h"))
-                    json.getAsJsonObject("snow").get("1h").asDouble else null
+            rain = json.getAsJsonObject("rain")?.get("1h")?.asDouble,
+            snow = json.getAsJsonObject("snow")?.get("1h")?.asDouble
         )
     }
-    
+
     private fun extractLocationFromResponse(json: JsonObject): Location {
-        val coord = json.getAsJsonObject("coord")
-        val lat = coord.get("lat").asDouble
-        val lon = coord.get("lon").asDouble
-        val name = json.get("name").asString
+        val coord = json.getAsJsonObject("coord") ?: JsonObject()
+        val lat = coord.get("lat")?.asDouble ?: 0.0
+        val lon = coord.get("lon")?.asDouble ?: 0.0
+        val name = json.get("name")?.asString ?: ""
         
         return Location(lat, lon, name)
     }
