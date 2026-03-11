@@ -16,6 +16,9 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Вынес API Key WeatherApi в buildConfig, т.к. он не особо опасен, чтобы выносить в env или еще куда-то
+        buildConfigField("String", "WEATHER_API_KEY", "\"8fd9a0f2216e2bc16a09102e2af8ab1d\"")
     }
 
     buildTypes {
@@ -36,6 +39,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -57,6 +61,8 @@ dependencies {
     implementation("com.squareup.retrofit2:retrofit:2.10.0")
     implementation("com.squareup.retrofit2:converter-gson:2.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.10.0")
+    // Добавил для отладки сетевых запросов
+    implementation("com.squareup.okhttp3:logging-interceptor:4.10.0")
     
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
